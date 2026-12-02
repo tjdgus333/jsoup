@@ -813,37 +813,35 @@ public class HttpConnection implements Connection {
             String protocol = url.getProtocol();
             if (!protocol.equals("http") && !protocol.equals("https"))
                 throw new MalformedURLException("Only http & https protocols supported");
+            final boolean methodHasBody = req.method().hasBody();
+            final boolean hasRequestBody = req.requestBody() != null;
+            if (!methodHasBody)
+                Validate.isFalse(hasRequestBody, "Cannot set a request body for HTTP method " + req.method());
 
-            class Execution {
-                String prepareRequest() {
-                    final boolean methodHasBody = req.method().hasBody();
-                    final boolean hasRequestBody = req.requestBody() != null;
-                    if (!methodHasBody)
-                        Validate.isFalse(hasRequestBody, "Cannot set a request body for HTTP method " + req.method());
+            // set up the request for execution
+            String mimeBoundary = null;
+            if (req.data().size() > 0 && (!methodHasBody || hasRequestBody))
+                serialiseRequestUrl(req);
+            else if (methodHasBody)
+                mimeBoundary = setOutputContentType(req);
 
-                    // set up the request for execution
-                    String mimeBoundary = null;
-                    if (req.data().size() > 0 && (!methodHasBody || hasRequestBody))
-                        serialiseRequestUrl(req);
-                    else if (methodHasBody)
-                        mimeBoundary = setOutputContentType(req);
-                    return mimeBoundary;
+            long startTime = System.nanoTime();
+            HttpURLConnection conn = createConnection(req);
+            Response res = null;
+            try {
+                conn.connect();
+                if (conn.getDoOutput()) {
+                    OutputStream out = conn.getOutputStream();
+                    try { writePost(req, out, mimeBoundary); }
+                    catch (IOException e) { conn.disconnect(); throw e; }
+                    finally { out.close(); }
                 }
 
-                void writeRequest(HttpURLConnection conn, String mimeBoundary) throws IOException {
-                    if (conn.getDoOutput()) {
-                        OutputStream out = conn.getOutputStream();
-                        try { writePost(req, out, mimeBoundary); }
-                        catch (IOException e) { conn.disconnect(); throw e; }
-                        finally { out.close(); }
-                    }
-                }
+                int status = conn.getResponseCode();
+                res = new Response(conn, req, previousResponse);
 
-                boolean shouldRedirect(Response res) {
-                    return res.hasHeader(LOCATION) && req.followRedirects();
-                }
-
-                Response redirect(Response res, int status) throws IOException {
+                // redirect if there's a location header (from 3xx, or 201 etc)
+                if (res.hasHeader(LOCATION) && req.followRedirects()) {
                     if (status != HTTP_TEMP_REDIR) {
                         req.method(Method.GET); // always redirect with a get. any data param from original req are dropped.
                         req.data().clear();
@@ -859,66 +857,42 @@ public class HttpConnection implements Connection {
                     req.url(redir);
 
                     req.executing = false;
-                    return Response.execute(req, res);
+                    return execute(req, res);
                 }
-
-                void validateResponse(Response res, int status) throws IOException {
-                    if ((status < 200 || status >= 400) && !req.ignoreHttpErrors())
+                if ((status < 200 || status >= 400) && !req.ignoreHttpErrors())
                         throw new HttpStatusException("HTTP error fetching URL", status, req.url().toString());
 
-                    // check that we can handle the returned content type; if not, abort before fetching it
-                    String contentType = res.contentType();
-                    if (contentType != null
-                            && !req.ignoreContentType()
-                            && !contentType.startsWith("text/")
-                            && !xmlContentTypeRxp.matcher(contentType).matches()
-                            )
-                        throw new UnsupportedMimeTypeException("Unhandled content type. Must be text/*, application/xml, or application/*+xml",
-                                contentType, req.url().toString());
+                // check that we can handle the returned content type; if not, abort before fetching it
+                String contentType = res.contentType();
+                if (contentType != null
+                        && !req.ignoreContentType()
+                        && !contentType.startsWith("text/")
+                        && !xmlContentTypeRxp.matcher(contentType).matches()
+                        )
+                    throw new UnsupportedMimeTypeException("Unhandled content type. Must be text/*, application/xml, or application/*+xml",
+                            contentType, req.url().toString());
 
-                    // switch to the XML parser if content type is xml and not parser not explicitly set
-                    if (contentType != null && xmlContentTypeRxp.matcher(contentType).matches() && !req.parserDefined)
-                        req.parser(Parser.xmlParser());
+                // switch to the XML parser if content type is xml and not parser not explicitly set
+                if (contentType != null && xmlContentTypeRxp.matcher(contentType).matches()) {
+                    if (!req.parserDefined) req.parser(Parser.xmlParser());
                 }
 
-                void prepareResponseBody(Response res, HttpURLConnection conn, long startTime) throws IOException {
-                    res.charset = DataUtil.getCharsetFromContentType(res.contentType); // may be null, readInputStream deals with it
-                    if (conn.getContentLength() != 0 && req.method() != HEAD) { // -1 means unknown, chunked. sun throws an IO exception on 500 response with no content when trying to read body
-                        res.bodyStream = conn.getErrorStream() != null ? conn.getErrorStream() : conn.getInputStream();
-                        Validate.notNull(res.bodyStream);
-                        if (res.hasHeaderWithValue(CONTENT_ENCODING, "gzip")) {
-                            res.bodyStream = new GZIPInputStream(res.bodyStream);
-                        } else if (res.hasHeaderWithValue(CONTENT_ENCODING, "deflate")) {
-                            res.bodyStream = new InflaterInputStream(res.bodyStream, new Inflater(true));
-                        }
-                        res.bodyStream = ConstrainableInputStream
-                            .wrap(res.bodyStream, DataUtil.bufferSize, req.maxBodySize())
-                            .timeout(startTime, req.timeout())
-                        ;
-                    } else {
-                        res.byteData = DataUtil.emptyByteBuffer();
+                res.charset = DataUtil.getCharsetFromContentType(res.contentType); // may be null, readInputStream deals with it
+                if (conn.getContentLength() != 0 && req.method() != HEAD) { // -1 means unknown, chunked. sun throws an IO exception on 500 response with no content when trying to read body
+                    res.bodyStream = conn.getErrorStream() != null ? conn.getErrorStream() : conn.getInputStream();
+                    Validate.notNull(res.bodyStream);
+                    if (res.hasHeaderWithValue(CONTENT_ENCODING, "gzip")) {
+                        res.bodyStream = new GZIPInputStream(res.bodyStream);
+                    } else if (res.hasHeaderWithValue(CONTENT_ENCODING, "deflate")) {
+                        res.bodyStream = new InflaterInputStream(res.bodyStream, new Inflater(true));
                     }
+                    res.bodyStream = ConstrainableInputStream
+                        .wrap(res.bodyStream, DataUtil.bufferSize, req.maxBodySize())
+                        .timeout(startTime, req.timeout())
+                    ;
+                } else {
+                    res.byteData = DataUtil.emptyByteBuffer();
                 }
-            }
-
-            Execution execution = new Execution();
-            String mimeBoundary = execution.prepareRequest();
-            long startTime = System.nanoTime();
-            HttpURLConnection conn = createConnection(req);
-            Response res = null;
-            try {
-                conn.connect();
-                execution.writeRequest(conn, mimeBoundary);
-
-                int status = conn.getResponseCode();
-                res = new Response(conn, req, previousResponse);
-
-                // redirect if there's a location header (from 3xx, or 201 etc)
-                if (execution.shouldRedirect(res))
-                    return execution.redirect(res, status);
-
-                execution.validateResponse(res, status);
-                execution.prepareResponseBody(res, conn, startTime);
             } catch (IOException e) {
                 if (res != null) res.safeClose(); // will be non-null if got to conn
                 throw e;
