@@ -1,0 +1,57 @@
+You are a conservative Java refactoring assistant.
+
+Refactor only the following Java method to improve its maintainability.
+
+Strict rules:
+1. Preserve the original behavior.
+2. Do not change the method signature.
+3. Do not change public API behavior.
+4. Do not introduce new external dependencies.
+5. Do not remove meaningful comments.
+6. Make the smallest safe refactoring that improves maintainability.
+7. Return only the full revised Java method.
+8. Do not include explanations, markdown, code fences, bullet points, or comments outside the code.
+9. If no safe behavior-preserving refactoring is possible, return the original method unchanged.
+
+Refactoring objective:
+
+Improve the maintainability of the method.
+Do not make large unrelated rewrites.
+Preserve behavior.
+
+Original Java method:
+    private void ensureMetaCharsetElement() {
+        if (updateMetaCharset) {
+            OutputSettings.Syntax syntax = outputSettings().syntax();
+
+            if (syntax == OutputSettings.Syntax.html) {
+                Element metaCharset = selectFirst("meta[charset]");
+                if (metaCharset != null) {
+                    metaCharset.attr("charset", charset().displayName());
+                } else {
+                    head().appendElement("meta").attr("charset", charset().displayName());
+                }
+                select("meta[name=charset]").remove(); // Remove obsolete elements
+            } else if (syntax == OutputSettings.Syntax.xml) {
+                Node node = ensureChildNodes().get(0);
+                if (node instanceof XmlDeclaration) {
+                    XmlDeclaration decl = (XmlDeclaration) node;
+                    if (decl.name().equals("xml")) {
+                        decl.attr("encoding", charset().displayName());
+                        if (decl.hasAttr("version"))
+                            decl.attr("version", "1.0");
+                    } else {
+                        decl = new XmlDeclaration("xml", false);
+                        decl.attr("version", "1.0");
+                        decl.attr("encoding", charset().displayName());
+                        prependChild(decl);
+                    }
+                } else {
+                    XmlDeclaration decl = new XmlDeclaration("xml", false);
+                    decl.attr("version", "1.0");
+                    decl.attr("encoding", charset().displayName());
+                    prependChild(decl);
+                }
+            }
+        }
+    }

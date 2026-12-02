@@ -1586,8 +1586,9 @@ public class Element extends Node {
      */
     // performance sensitive
     public boolean hasClass(String className) {
-        if (attributes == null)
+        if (attributes == null) {
             return false;
+        }
 
         final String classAttr = attributes.getIgnoreCase("class");
         final int len = classAttr.length();
@@ -1624,11 +1625,9 @@ public class Element extends Node {
         }
 
         // check the last entry
-        if (inClass && len - start == wantLen) {
-            return classAttr.regionMatches(true, start, className, 0, wantLen);
-        }
-
-        return false;
+        return inClass
+            && len - start == wantLen
+            && classAttr.regionMatches(true, start, className, 0, wantLen);
     }
 
     /**

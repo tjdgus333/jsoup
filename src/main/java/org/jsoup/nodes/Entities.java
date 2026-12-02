@@ -181,8 +181,12 @@ public class Entities {
 
             if (normaliseWhite) {
                 if (StringUtil.isWhitespace(codePoint)) {
-                    if (stripLeadingWhite && !reachedNonWhite) continue;
-                    if (lastWasWhite) continue;
+                    if (stripLeadingWhite && !reachedNonWhite) {
+                        continue;
+                    }
+                    if (lastWasWhite) {
+                        continue;
+                    }
                     if (trimTrailing) {
                         skipped = true;
                         continue;
@@ -208,29 +212,33 @@ public class Entities {
                         accum.append("&amp;");
                         break;
                     case 0xA0:
-                        if (escapeMode != EscapeMode.xhtml)
+                        if (escapeMode != EscapeMode.xhtml) {
                             accum.append("&nbsp;");
-                        else
+                        } else {
                             accum.append("&#xa0;");
+                        }
                         break;
                     case '<':
                         // escape when in character data or when in a xml attribute val or XML syntax; not needed in html attr val
-                        if (!inAttribute || escapeMode == EscapeMode.xhtml || out.syntax() == Syntax.xml)
+                        if (!inAttribute || escapeMode == EscapeMode.xhtml || out.syntax() == Syntax.xml) {
                             accum.append("&lt;");
-                        else
+                        } else {
                             accum.append(c);
+                        }
                         break;
                     case '>':
-                        if (!inAttribute)
+                        if (!inAttribute) {
                             accum.append("&gt;");
-                        else
+                        } else {
                             accum.append(c);
+                        }
                         break;
                     case '"':
-                        if (inAttribute)
+                        if (inAttribute) {
                             accum.append("&quot;");
-                        else
+                        } else {
                             accum.append(c);
+                        }
                         break;
                     // we escape ascii control <x20 (other than tab, line-feed, carriage return)  for XML compliance (required) and HTML ease of reading (not required) - https://www.w3.org/TR/xml/#charsets
                     case 0x9:
@@ -239,17 +247,19 @@ public class Entities {
                         accum.append(c);
                         break;
                     default:
-                        if (c < 0x20 || !canEncode(coreCharset, c, encoder))
+                        if (c < 0x20 || !canEncode(coreCharset, c, encoder)) {
                             appendEncoded(accum, escapeMode, codePoint);
-                        else
+                        } else {
                             accum.append(c);
+                        }
                 }
             } else {
                 final String c = new String(Character.toChars(codePoint));
-                if (encoder.canEncode(c)) // uses fallback encoder for simplicity
+                if (encoder.canEncode(c)) { // uses fallback encoder for simplicity
                     accum.append(c);
-                else
+                } else {
                     appendEncoded(accum, escapeMode, codePoint);
+                }
             }
         }
     }

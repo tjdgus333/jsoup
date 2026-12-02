@@ -1,0 +1,63 @@
+You are a conservative Java refactoring assistant.
+
+Refactor only the following Java method to improve its maintainability.
+
+Strict rules:
+1. Preserve the original behavior.
+2. Do not change the method signature.
+3. Do not change public API behavior.
+4. Do not introduce new external dependencies.
+5. Do not remove meaningful comments.
+6. Make the smallest safe refactoring that improves maintainability.
+7. Return only the full revised Java method.
+8. Do not include explanations, markdown, code fences, bullet points, or comments outside the code.
+9. If no safe behavior-preserving refactoring is possible, return the original method unchanged.
+
+Refactoring objective:
+
+Improve the maintainability of the method.
+Do not make large unrelated rewrites.
+Preserve behavior.
+
+Original Java method:
+    protected void addChildren(int index, Node... children) {
+        Validate.notNull(children);
+        if (children.length == 0) {
+            return;
+        }
+        final List<Node> nodes = ensureChildNodes();
+
+        // fast path - if used as a wrap (index=0, children = child[0].parent.children - do inplace
+        final Node firstParent = children[0].parent();
+        if (firstParent != null && firstParent.childNodeSize() == children.length) {
+            boolean sameList = true;
+            final List<Node> firstParentNodes = firstParent.ensureChildNodes();
+            // identity check contents to see if same
+            int i = children.length;
+            while (i-- > 0) {
+                if (children[i] != firstParentNodes.get(i)) {
+                    sameList = false;
+                    break;
+                }
+            }
+            if (sameList) { // moving, so OK to empty firstParent and short-circuit
+                boolean wasEmpty = childNodeSize() == 0;
+                firstParent.empty();
+                nodes.addAll(index, Arrays.asList(children));
+                i = children.length;
+                while (i-- > 0) {
+                    children[i].parentNode = this;
+                }
+                if (!(wasEmpty && children[0].siblingIndex == 0)) // skip reindexing if we just moved
+                    reindexChildren(index);
+                return;
+            }
+        }
+
+        Validate.noNullElements(children);
+        for (Node child : children) {
+            reparentChild(child);
+        }
+        nodes.addAll(index, Arrays.asList(children));
+        reindexChildren(index);
+    }

@@ -139,8 +139,9 @@ abstract class Token {
         private static final int MaxAttributes = 512;
 
         final void newAttribute() {
-            if (attributes == null)
+            if (attributes == null) {
                 attributes = new Attributes();
+            }
 
             if (hasAttrName && attributes.size() < MaxAttributes) {
                 // the tokeniser has skipped whitespace control chars, but trimming could collapse to empty for other control codes, so verify here
@@ -148,12 +149,13 @@ abstract class Token {
                 name = name.trim();
                 if (name.length() > 0) {
                     String value;
-                    if (hasAttrValue)
+                    if (hasAttrValue) {
                         value = attrValue.length() > 0 ? attrValue.toString() : attrValueS;
-                    else if (hasEmptyAttrValue)
+                    } else if (hasEmptyAttrValue) {
                         value = "";
-                    else
+                    } else {
                         value = null;
+                    }
                     // note that we add, not put. So that the first is kept, and rest are deduped, once in a context where case sensitivity is known (the appropriate tree builder).
                     attributes.add(name, value);
                 }

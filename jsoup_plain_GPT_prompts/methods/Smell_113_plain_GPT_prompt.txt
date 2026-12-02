@@ -1,0 +1,65 @@
+You are a conservative Java refactoring assistant.
+
+Refactor only the following Java method to improve its maintainability.
+
+Strict rules:
+1. Preserve the original behavior.
+2. Do not change the method signature.
+3. Do not change public API behavior.
+4. Do not introduce new external dependencies.
+5. Do not remove meaningful comments.
+6. Make the smallest safe refactoring that improves maintainability.
+7. Return only the full revised Java method.
+8. Do not include explanations, markdown, code fences, bullet points, or comments outside the code.
+9. If no safe behavior-preserving refactoring is possible, return the original method unchanged.
+
+Refactoring objective:
+
+Improve the maintainability of the method.
+Do not make large unrelated rewrites.
+Preserve behavior.
+
+Original Java method:
+    public static void traverse(NodeVisitor visitor, Node root) {
+        Validate.notNull(visitor);
+        Validate.notNull(root);
+        Node node = root;
+        int depth = 0;
+        
+        while (node != null) {
+            Node parent = node.parentNode(); // remember parent to find nodes that get replaced in .head
+            int origSize = parent != null ? parent.childNodeSize() : 0;
+            Node next = node.nextSibling();
+
+            visitor.head(node, depth); // visit current node
+            if (parent != null && !node.hasParent()) { // removed or replaced
+                if (origSize == parent.childNodeSize()) { // replaced
+                    node = parent.childNode(node.siblingIndex()); // replace ditches parent but keeps sibling index
+                } else { // removed
+                    node = next;
+                    if (node == null) { // last one, go up
+                        node = parent;
+                        depth--;
+                    }
+                    continue; // don't tail removed
+                }
+            }
+
+            if (node.childNodeSize() > 0) { // descend
+                node = node.childNode(0);
+                depth++;
+            } else {
+                while (true) {
+                    assert node != null; // as depth > 0, will have parent
+                    if (!(node.nextSibling() == null && depth > 0)) break;
+                    visitor.tail(node, depth); // when no more siblings, ascend
+                    node = node.parentNode();
+                    depth--;
+                }
+                visitor.tail(node, depth);
+                if (node == root)
+                    break;
+                node = node.nextSibling();
+            }
+        }
+    }

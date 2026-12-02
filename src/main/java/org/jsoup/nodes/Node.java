@@ -547,8 +547,9 @@ public abstract class Node implements Cloneable {
                 while (i-- > 0) {
                     children[i].parentNode = this;
                 }
-                if (!(wasEmpty && children[0].siblingIndex == 0)) // skip reindexing if we just moved
+                if (!(wasEmpty && children[0].siblingIndex == 0)) { // skip reindexing if we just moved
                     reindexChildren(index);
+                }
                 return;
             }
         }
@@ -905,12 +906,13 @@ public abstract class Node implements Cloneable {
         }
 
         public void tail(Node node, int depth) {
-            if (!node.nodeName().equals("#text")) { // saves a void hit.
-				try {
-					node.outerHtmlTail(accum, depth, out);
-				} catch (IOException exception) {
-					throw new SerializationException(exception);
-				}
+            if (node.nodeName().equals("#text")) { // saves a void hit.
+                return;
+            }
+            try {
+                node.outerHtmlTail(accum, depth, out);
+            } catch (IOException exception) {
+                throw new SerializationException(exception);
             }
         }
     }

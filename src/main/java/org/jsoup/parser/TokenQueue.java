@@ -236,33 +236,38 @@ public class TokenQueue {
         boolean inRegexQE = false; // regex \Q .. \E escapes from Pattern.quote()
 
         do {
-            if (isEmpty()) break;
+            if (isEmpty()) {
+                break;
+            }
             char c = consume();
             if (last != ESC) {
-                if (c == '\'' && c != open && !inDoubleQuote)
+                if (c == '\'' && c != open && !inDoubleQuote) {
                     inSingleQuote = !inSingleQuote;
-                else if (c == '"' && c != open && !inSingleQuote)
+                } else if (c == '"' && c != open && !inSingleQuote) {
                     inDoubleQuote = !inDoubleQuote;
-                if (inSingleQuote || inDoubleQuote || inRegexQE){
+                }
+                if (inSingleQuote || inDoubleQuote || inRegexQE) {
                     last = c;
                     continue;
                 }
 
                 if (c == open) {
                     depth++;
-                    if (start == -1)
+                    if (start == -1) {
                         start = pos;
-                }
-                else if (c == close)
+                    }
+                } else if (c == close) {
                     depth--;
+                }
             } else if (c == 'Q') {
                 inRegexQE = true;
             } else if (c == 'E') {
                 inRegexQE = false;
             }
 
-            if (depth > 0 && last != 0)
+            if (depth > 0 && last != 0) {
                 end = pos; // don't include the outer match pair in the return
+            }
             last = c;
         } while (depth > 0);
         final String out = (end >= 0) ? queue.substring(start, end) : "";

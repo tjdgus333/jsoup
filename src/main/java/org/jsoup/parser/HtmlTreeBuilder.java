@@ -619,7 +619,7 @@ public class HtmlTreeBuilder extends TreeBuilder {
         final int upper = bottom >= maxQueueDepth ? bottom - maxQueueDepth : 0;
         final HtmlTreeBuilderState origState = this.state;
 
-        if (stack.size() == 0) { // nothing left of stack, just get to body
+        if (stack.isEmpty()) { // nothing left of stack, just get to body
             transition(HtmlTreeBuilderState.InBody);
         }
 
@@ -1069,6 +1069,6 @@ public class HtmlTreeBuilder extends TreeBuilder {
     }
 
     protected boolean isContentForTagData(final String normalName) {
-        return (normalName.equals("script") || normalName.equals("style"));
+        return normalName.equals("script") || normalName.equals("style");
     }
 }

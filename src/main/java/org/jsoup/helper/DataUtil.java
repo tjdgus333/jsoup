@@ -137,8 +137,9 @@ public final class DataUtil {
     }
 
     static Document parseInputStream(@Nullable @WillClose InputStream input, @Nullable String charsetName, String baseUri, Parser parser) throws IOException  {
-        if (input == null) // empty body
+        if (input == null) { // empty body
             return new Document(baseUri);
+        }
         input = ConstrainableInputStream.wrap(input, bufferSize, 0);
 
         @Nullable Document doc = null;
@@ -152,16 +153,18 @@ public final class DataUtil {
 
             // look for BOM - overrides any other header or input
             BomCharset bomCharset = detectCharsetFromBom(firstBytes);
-            if (bomCharset != null)
+            if (bomCharset != null) {
                 charsetName = bomCharset.charset;
+            }
 
             if (charsetName == null) { // determine from meta. safe first parse as UTF-8
                 try {
                     CharBuffer defaultDecoded = UTF_8.decode(firstBytes);
-                    if (defaultDecoded.hasArray())
+                    if (defaultDecoded.hasArray()) {
                         doc = parser.parseInput(new CharArrayReader(defaultDecoded.array(), defaultDecoded.arrayOffset(), defaultDecoded.limit()), baseUri);
-                    else
+                    } else {
                         doc = parser.parseInput(defaultDecoded.toString(), baseUri);
+                    }
                 } catch (UncheckedIOException e) {
                     throw e.getCause();
                 }
@@ -170,28 +173,31 @@ public final class DataUtil {
                 Elements metaElements = doc.select("meta[http-equiv=content-type], meta[charset]");
                 String foundCharset = null; // if not found, will keep utf-8 as best attempt
                 for (Element meta : metaElements) {
-                    if (meta.hasAttr("http-equiv"))
+                    if (meta.hasAttr("http-equiv")) {
                         foundCharset = getCharsetFromContentType(meta.attr("content"));
-                    if (foundCharset == null && meta.hasAttr("charset"))
+                    }
+                    if (foundCharset == null && meta.hasAttr("charset")) {
                         foundCharset = meta.attr("charset");
-                    if (foundCharset != null)
+                    }
+                    if (foundCharset != null) {
                         break;
+                    }
                 }
 
                 // look for <?xml encoding='ISO-8859-1'?>
                 if (foundCharset == null && doc.childNodeSize() > 0) {
                     Node first = doc.childNode(0);
                     XmlDeclaration decl = null;
-                    if (first instanceof XmlDeclaration)
+                    if (first instanceof XmlDeclaration) {
                         decl = (XmlDeclaration) first;
-                    else if (first instanceof Comment) {
+                    } else if (first instanceof Comment) {
                         Comment comment = (Comment) first;
-                        if (comment.isXmlDeclaration())
+                        if (comment.isXmlDeclaration()) {
                             decl = comment.asXmlDeclaration();
+                        }
                     }
-                    if (decl != null) {
-                        if (decl.name().equalsIgnoreCase("xml"))
-                            foundCharset = decl.attr("encoding");
+                    if (decl != null && decl.name().equalsIgnoreCase("xml")) {
+                        foundCharset = decl.attr("encoding");
                     }
                 }
                 foundCharset = validateCharset(foundCharset);
@@ -206,8 +212,9 @@ public final class DataUtil {
                 Validate.notEmpty(charsetName, "Must set charset arg to character set of file to parse. Set to null to attempt to detect from HTML");
             }
             if (doc == null) {
-                if (charsetName == null)
+                if (charsetName == null) {
                     charsetName = defaultCharsetName;
+                }
                 BufferedReader reader = new BufferedReader(new InputStreamReader(input, Charset.forName(charsetName)), bufferSize); // Android level does not allow us try-with-resources
                 try {
                     if (bomCharset != null && bomCharset.offset) { // creating the buffered reader ignores the input pos, so must skip here
@@ -226,13 +233,11 @@ public final class DataUtil {
                         // some charsets can read but not encode; switch to an encodable charset and update the meta el
                         doc.charset(UTF_8);
                     }
-                }
-                finally {
+                } finally {
                     reader.close();
                 }
             }
-        }
-        finally {
+        } finally {
             input.close();
         }
         return doc;

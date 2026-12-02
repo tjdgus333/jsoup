@@ -177,12 +177,15 @@ final class Tokeniser {
     final private int[] codepointHolder = new int[1]; // holder to not have to keep creating arrays
     final private int[] multipointHolder = new int[2];
     @Nullable int[] consumeCharacterReference(@Nullable Character additionalAllowedCharacter, boolean inAttribute) {
-        if (reader.isEmpty())
+        if (reader.isEmpty()) {
             return null;
-        if (additionalAllowedCharacter != null && additionalAllowedCharacter == reader.current())
+        }
+        if (additionalAllowedCharacter != null && additionalAllowedCharacter == reader.current()) {
             return null;
-        if (reader.matchesAnySorted(notCharRefCharsSorted))
+        }
+        if (reader.matchesAnySorted(notCharRefCharsSorted)) {
             return null;
+        }
 
         final int[] codeRef = codepointHolder;
         reader.mark();
@@ -196,8 +199,9 @@ final class Tokeniser {
             }
 
             reader.unmark();
-            if (!reader.matchConsume(";"))
+            if (!reader.matchConsume(";")) {
                 characterReferenceError("missing semicolon on [&#%s]", numRef); // missing semi
+            }
             int charval = -1;
             try {
                 int base = isHexMode ? 16 : 10;
@@ -228,8 +232,9 @@ final class Tokeniser {
 
             if (!found) {
                 reader.rewindToMark();
-                if (looksLegit) // named with semicolon
+                if (looksLegit) { // named with semicolon
                     characterReferenceError("invalid named reference [%s]", nameRef);
+                }
                 return null;
             }
             if (inAttribute && (reader.matchesLetter() || reader.matchesDigit() || reader.matchesAny('=', '-', '_'))) {
@@ -239,13 +244,14 @@ final class Tokeniser {
             }
 
             reader.unmark();
-            if (!reader.matchConsume(";"))
+            if (!reader.matchConsume(";")) {
                 characterReferenceError("missing semicolon on [&%s]", nameRef); // missing semi
+            }
             int numChars = Entities.codepointsForName(nameRef, multipointHolder);
             if (numChars == 1) {
                 codeRef[0] = multipointHolder[0];
                 return codeRef;
-            } else if (numChars ==2) {
+            } else if (numChars == 2) {
                 return multipointHolder;
             } else {
                 Validate.fail("Unexpected characters returned for " + nameRef);

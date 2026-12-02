@@ -84,26 +84,35 @@ public class FormElement extends Element {
         ArrayList<Connection.KeyVal> data = new ArrayList<>();
 
         // iterate the form control elements and accumulate their values
-        for (Element el: elements) {
-            if (!el.tag().isFormSubmittable()) continue; // contents are form listable, superset of submitable
-            if (el.hasAttr("disabled")) continue; // skip disabled form inputs
+        for (Element el : elements) {
+            if (!el.tag().isFormSubmittable()) {
+                continue; // contents are form listable, superset of submitable
+            }
+            if (el.hasAttr("disabled")) {
+                continue; // skip disabled form inputs
+            }
             String name = el.attr("name");
-            if (name.length() == 0) continue;
+            if (name.length() == 0) {
+                continue;
+            }
             String type = el.attr("type");
 
-            if (type.equalsIgnoreCase("button") || type.equalsIgnoreCase("image")) continue; // browsers don't submit these
+            if (type.equalsIgnoreCase("button") || type.equalsIgnoreCase("image")) {
+                continue; // browsers don't submit these
+            }
 
             if ("select".equals(el.normalName())) {
                 Elements options = el.select("option[selected]");
                 boolean set = false;
-                for (Element option: options) {
+                for (Element option : options) {
                     data.add(HttpConnection.KeyVal.create(name, option.val()));
                     set = true;
                 }
                 if (!set) {
                     Element option = el.selectFirst("option");
-                    if (option != null)
+                    if (option != null) {
                         data.add(HttpConnection.KeyVal.create(name, option.val()));
+                    }
                 }
             } else if ("checkbox".equalsIgnoreCase(type) || "radio".equalsIgnoreCase(type)) {
                 // only add checkbox or radio if they have the checked attribute

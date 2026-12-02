@@ -334,16 +334,18 @@ public class QueryParser {
 		}
 
         final Evaluator eval;
-		if (ofType)
-			if (backwards)
+		if (ofType) {
+			if (backwards) {
 				eval = new Evaluator.IsNthLastOfType(a, b);
-			else
+			} else {
 				eval = new Evaluator.IsNthOfType(a, b);
-		else {
-			if (backwards)
-				eval = (new Evaluator.IsNthLastChild(a, b));
-			else
+			}
+		} else {
+			if (backwards) {
+				eval = new Evaluator.IsNthLastChild(a, b);
+			} else {
 				eval = new Evaluator.IsNthChild(a, b);
+			}
 		}
         return eval;
 	}
