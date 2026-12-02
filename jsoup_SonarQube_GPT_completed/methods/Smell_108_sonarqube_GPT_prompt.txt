@@ -1,0 +1,49 @@
+You are a conservative Java refactoring assistant.
+
+Refactor only the following Java method based on the SonarQube issue.
+
+Strict rules:
+1. Preserve the original behavior.
+2. Do not change the method signature.
+3. Do not change public API behavior.
+4. Do not introduce new external dependencies.
+5. Do not remove meaningful comments.
+6. Make the smallest safe refactoring that addresses the SonarQube issue.
+7. Return only the full revised Java method.
+8. Do not include explanations, markdown, code fences, bullet points, or comments outside the code.
+9. If no safe behavior-preserving refactoring is possible, return the original method unchanged.
+
+SonarQube issue:
+- Smell_ID: Smell_108
+- File: src/main/java/org/jsoup/parser/CharacterReader.java
+- Method: nextIndexOf
+- Line: 321
+- Rule: java:S3776
+- Message: Refactor this method to reduce its Cognitive Complexity from 17 to the 15 allowed.
+- Severity: High
+
+Refactoring objective:
+Reduce the cognitive complexity reported by SonarQube.
+Prefer guard clauses, simpler branching, extracted local logic, and reduced nesting when behavior can be preserved.
+Do not make large unrelated rewrites.
+Preserve behavior.
+
+Original Java method:
+    int nextIndexOf(CharSequence seq) {
+        bufferUp();
+        // doesn't handle scanning for surrogates
+        char startChar = seq.charAt(0);
+        for (int offset = bufPos; offset < bufLength; offset++) {
+            // scan to first instance of startchar:
+            if (startChar != charBuf[offset])
+                while(++offset < bufLength && startChar != charBuf[offset]) { /* empty */ }
+            int i = offset + 1;
+            int last = i + seq.length()-1;
+            if (offset < bufLength && last <= bufLength) {
+                for (int j = 1; i < last && seq.charAt(j) == charBuf[i]; i++, j++) { /* empty */ }
+                if (i == last) // found full sequence
+                    return offset - bufPos;
+            }
+        }
+        return -1;
+    }

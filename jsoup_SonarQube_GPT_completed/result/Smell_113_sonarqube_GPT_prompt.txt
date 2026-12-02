@@ -1,0 +1,50 @@
+public static void traverse(NodeVisitor visitor, Node root) {
+    Validate.notNull(visitor);
+    Validate.notNull(root);
+    Node node = root;
+    int depth = 0;
+
+    while (node != null) {
+        Node current = node;
+        Node parent = current.parentNode(); // remember parent to find nodes that get replaced in .head
+        java.util.Optional<Node> parentRef = java.util.Optional.ofNullable(parent);
+        int origSize = parentRef.map(Node::childNodeSize).orElse(0);
+        Node next = current.nextSibling();
+
+        visitor.head(current, depth); // visit current node
+        boolean detached = parentRef.filter(p -> !current.hasParent()).isPresent(); // removed or replaced
+        boolean replaced = parentRef
+            .filter(p -> detached)
+            .filter(p -> origSize == p.childNodeSize())
+            .isPresent();
+
+        if (replaced) {
+            node = parent.childNode(current.siblingIndex()); // replace ditches parent but keeps sibling index
+        } else if (detached) { // removed
+            node = next;
+            if (node == null) { // last one, go up
+                node = parent;
+                depth--;
+            }
+            continue; // don't tail removed
+        }
+
+        if (node.childNodeSize() > 0) { // descend
+            node = node.childNode(0);
+            depth++;
+            continue;
+        }
+
+        assert node != null; // as depth > 0, will have parent
+        while (node.nextSibling() == null && depth > 0) {
+            visitor.tail(node, depth); // when no more siblings, ascend
+            node = node.parentNode();
+            depth--;
+        }
+
+        visitor.tail(node, depth);
+        if (node == root)
+            break;
+        node = node.nextSibling();
+    }
+}

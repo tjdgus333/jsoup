@@ -1,0 +1,9 @@
+public void tail(Node node, int depth) {
+    if (!node.nodeName().equals("#text")) { // saves a void hit.
+        try {
+            node.outerHtmlTail(accum, depth, out);
+        } catch (IOException exception) {
+            throw new SerializationException(exception);
+        }
+    }
+}

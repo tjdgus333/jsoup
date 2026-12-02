@@ -1,0 +1,25 @@
+final void newAttribute() {
+    if (attributes == null)
+        attributes = new Attributes();
+
+    if (hasAttrName && attributes.size() < MaxAttributes) {
+        // the tokeniser has skipped whitespace control chars, but trimming could collapse to empty for other control codes, so verify here
+        String name = attrName.length() > 0 ? attrName.toString() : attrNameS;
+        name = name.trim();
+        if (name.length() > 0) {
+            String value = hasAttrValue
+                ? (attrValue.length() > 0 ? attrValue.toString() : attrValueS)
+                : (hasEmptyAttrValue ? "" : null);
+            // note that we add, not put. So that the first is kept, and rest are deduped, once in a context where case sensitivity is known (the appropriate tree builder).
+            attributes.add(name, value);
+        }
+    }
+    reset(attrName);
+    attrNameS = null;
+    hasAttrName = false;
+
+    reset(attrValue);
+    attrValueS = null;
+    hasAttrValue = false;
+    hasEmptyAttrValue = false;
+}

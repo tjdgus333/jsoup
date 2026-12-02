@@ -1,0 +1,20 @@
+[33m2224b5f0[m[33m ([m[1;31morigin/master[m[33m, [m[1;31morigin/HEAD[m[33m)[m Merge pull request #12 from tjdgus333/sonarQube_Refactoring_AaEnVNMb_K9bthcBAqVL
+[33m33b1d885[m Merge pull request #11 from tjdgus333/sonarQube_Refactoring_AaEo4oK5_K9bthcBAq8f
+[33ma4babb77[m Merge pull request #10 from tjdgus333/sonarQube_Refactoring_AaEo4oGP_K9bthcBAq7m
+[33m7973427a[m Merge pull request #9 from tjdgus333/sonarQube_Refactoring_AaEo4oDS_K9bthcBAq7K
+[33mf03afef6[m Merge pull request #8 from tjdgus333/sonarQube_Refactoring_AaEo4n-3_K9bthcBAq6c
+[33mcad44912[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEnVNMb_K9bthcBAqVL[m[33m)[m Reordered modifiers to comply with the Java Language Specification
+[33mea432519[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEo4oK5_K9bthcBAq8f[m[33m)[m Added override annotation to method 'tail'
+[33m5abef686[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEo4oGP_K9bthcBAq7m[m[33m)[m Removed 2 line(s) of commented out code (line 335-336)
+[33m296ee869[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEo4oDS_K9bthcBAq7K[m[33m)[m Added override annotation to method 'isContentForTagData'
+[33m4d223d24[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEo4n-3_K9bthcBAq6c[m[33m)[m Added override annotation to method 'tail'
+[33mf90400cf[m Merge pull request #7 from tjdgus333/sonarQube_Refactoring_AaEo4n9o_K9bthcBAq6W
+[33md8849d5e[m Merge pull request #6 from tjdgus333/sonarQube_Refactoring_AaEo4n9o_K9bthcBAq6V
+[33m9c7a1f3e[m Merge pull request #5 from tjdgus333/sonarQube_Refactoring_AaEo4n75_K9bthcBAq6L
+[33m013f6e74[m Merge pull request #4 from tjdgus333/sonarQube_Refactoring_AaEo4n51_K9bthcBAq52
+[33m9f6440ba[m Merge pull request #3 from tjdgus333/sonarQube_Refactoring_AaEo4n6E_K9bthcBAq55
+[33m774ba032[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEo4n9o_K9bthcBAq6W[m[33m)[m Added override annotation to method 'attr'
+[33m6e691c8e[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEo4n9o_K9bthcBAq6V[m[33m)[m Added override annotation to method 'normalName'
+[33m06d495d6[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEo4n75_K9bthcBAq6L[m[33m)[m Added override annotation to method 'remove'
+[33mb924d053[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEo4n51_K9bthcBAq52[m[33m)[m Added override annotation to method 'tail'
+[33m72c103e7[m[33m ([m[1;31morigin/sonarQube_Refactoring_AaEo4n6E_K9bthcBAq55[m[33m)[m Added override annotation to method 'tail'

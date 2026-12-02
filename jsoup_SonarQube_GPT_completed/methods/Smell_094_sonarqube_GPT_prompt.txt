@@ -1,0 +1,36 @@
+You are a conservative Java refactoring assistant.
+
+Refactor only the following Java method based on the SonarQube issue.
+
+Strict rules:
+1. Preserve the original behavior.
+2. Do not change the method signature.
+3. Do not change public API behavior.
+4. Do not introduce new external dependencies.
+5. Do not remove meaningful comments.
+6. Make the smallest safe refactoring that addresses the SonarQube issue.
+7. Return only the full revised Java method.
+8. Do not include explanations, markdown, code fences, bullet points, or comments outside the code.
+9. If no safe behavior-preserving refactoring is possible, return the original method unchanged.
+
+SonarQube issue:
+- Smell_ID: Smell_094
+- File: src/main/java/org/jsoup/parser/Tokeniser.java
+- Method: currentNodeInHtmlNS
+- Line: 332
+- Rule: java:S1135
+- Message: Complete the task associated to this TODO comment.
+- Severity: Info
+
+Refactoring objective:
+Address the reported TODO only when its intended behavior is clear and the change preserves behavior.
+Do not make large unrelated rewrites.
+Preserve behavior.
+
+Original Java method:
+    boolean currentNodeInHtmlNS() {
+        // todo: implement namespaces correctly
+        return true;
+        // Element currentNode = currentNode();
+        // return currentNode != null && currentNode.namespace().equals("HTML");
+    }

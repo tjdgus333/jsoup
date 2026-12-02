@@ -813,35 +813,37 @@ public class HttpConnection implements Connection {
             String protocol = url.getProtocol();
             if (!protocol.equals("http") && !protocol.equals("https"))
                 throw new MalformedURLException("Only http & https protocols supported");
-            final boolean methodHasBody = req.method().hasBody();
-            final boolean hasRequestBody = req.requestBody() != null;
-            if (!methodHasBody)
-                Validate.isFalse(hasRequestBody, "Cannot set a request body for HTTP method " + req.method());
 
-            // set up the request for execution
-            String mimeBoundary = null;
-            if (req.data().size() > 0 && (!methodHasBody || hasRequestBody))
-                serialiseRequestUrl(req);
-            else if (methodHasBody)
-                mimeBoundary = setOutputContentType(req);
+            class Execution {
+                String prepareRequest() {
+                    final boolean methodHasBody = req.method().hasBody();
+                    final boolean hasRequestBody = req.requestBody() != null;
+                    if (!methodHasBody)
+                        Validate.isFalse(hasRequestBody, "Cannot set a request body for HTTP method " + req.method());
 
-            long startTime = System.nanoTime();
-            HttpURLConnection conn = createConnection(req);
-            Response res = null;
-            try {
-                conn.connect();
-                if (conn.getDoOutput()) {
-                    OutputStream out = conn.getOutputStream();
-                    try { writePost(req, out, mimeBoundary); }
-                    catch (IOException e) { conn.disconnect(); throw e; }
-                    finally { out.close(); }
+                    // set up the request for execution
+                    String mimeBoundary = null;
+                    if (req.data().size() > 0 && (!methodHasBody || hasRequestBody))
+                        serialiseRequestUrl(req);
+                    else if (methodHasBody)
+                        mimeBoundary = setOutputContentType(req);
+                    return mimeBoundary;
                 }
 
-                int status = conn.getResponseCode();
-                res = new Response(conn, req, previousResponse);
+                void writeRequest(HttpURLConnection conn, String mimeBoundary) throws IOException {
+                    if (conn.getDoOutput()) {
+                        OutputStream out = conn.getOutputStream();
+                        try { writePost(req, out, mimeBoundary); }
+                        catch (IOException e) { conn.disconnect(); throw e; }
+                        finally { out.close(); }
+                    }
+                }
 
-                // redirect if there's a location header (from 3xx, or 201 etc)
-                if (res.hasHeader(LOCATION) && req.followRedirects()) {
+                boolean shouldRedirect(Response res) {
+                    return res.hasHeader(LOCATION) && req.followRedirects();
+                }
+
+                Response redirect(Response res, int status) throws IOException {
                     if (status != HTTP_TEMP_REDIR) {
                         req.method(Method.GET); // always redirect with a get. any data param from original req are dropped.
                         req.data().clear();
@@ -857,42 +859,66 @@ public class HttpConnection implements Connection {
                     req.url(redir);
 
                     req.executing = false;
-                    return execute(req, res);
+                    return Response.execute(req, res);
                 }
-                if ((status < 200 || status >= 400) && !req.ignoreHttpErrors())
+
+                void validateResponse(Response res, int status) throws IOException {
+                    if ((status < 200 || status >= 400) && !req.ignoreHttpErrors())
                         throw new HttpStatusException("HTTP error fetching URL", status, req.url().toString());
 
-                // check that we can handle the returned content type; if not, abort before fetching it
-                String contentType = res.contentType();
-                if (contentType != null
-                        && !req.ignoreContentType()
-                        && !contentType.startsWith("text/")
-                        && !xmlContentTypeRxp.matcher(contentType).matches()
-                        )
-                    throw new UnsupportedMimeTypeException("Unhandled content type. Must be text/*, application/xml, or application/*+xml",
-                            contentType, req.url().toString());
+                    // check that we can handle the returned content type; if not, abort before fetching it
+                    String contentType = res.contentType();
+                    if (contentType != null
+                            && !req.ignoreContentType()
+                            && !contentType.startsWith("text/")
+                            && !xmlContentTypeRxp.matcher(contentType).matches()
+                            )
+                        throw new UnsupportedMimeTypeException("Unhandled content type. Must be text/*, application/xml, or application/*+xml",
+                                contentType, req.url().toString());
 
-                // switch to the XML parser if content type is xml and not parser not explicitly set
-                if (contentType != null && xmlContentTypeRxp.matcher(contentType).matches()) {
-                    if (!req.parserDefined) req.parser(Parser.xmlParser());
+                    // switch to the XML parser if content type is xml and not parser not explicitly set
+                    if (contentType != null && xmlContentTypeRxp.matcher(contentType).matches() && !req.parserDefined)
+                        req.parser(Parser.xmlParser());
                 }
 
-                res.charset = DataUtil.getCharsetFromContentType(res.contentType); // may be null, readInputStream deals with it
-                if (conn.getContentLength() != 0 && req.method() != HEAD) { // -1 means unknown, chunked. sun throws an IO exception on 500 response with no content when trying to read body
-                    res.bodyStream = conn.getErrorStream() != null ? conn.getErrorStream() : conn.getInputStream();
-                    Validate.notNull(res.bodyStream);
-                    if (res.hasHeaderWithValue(CONTENT_ENCODING, "gzip")) {
-                        res.bodyStream = new GZIPInputStream(res.bodyStream);
-                    } else if (res.hasHeaderWithValue(CONTENT_ENCODING, "deflate")) {
-                        res.bodyStream = new InflaterInputStream(res.bodyStream, new Inflater(true));
+                void prepareResponseBody(Response res, HttpURLConnection conn, long startTime) throws IOException {
+                    res.charset = DataUtil.getCharsetFromContentType(res.contentType); // may be null, readInputStream deals with it
+                    if (conn.getContentLength() != 0 && req.method() != HEAD) { // -1 means unknown, chunked. sun throws an IO exception on 500 response with no content when trying to read body
+                        res.bodyStream = conn.getErrorStream() != null ? conn.getErrorStream() : conn.getInputStream();
+                        Validate.notNull(res.bodyStream);
+                        if (res.hasHeaderWithValue(CONTENT_ENCODING, "gzip")) {
+                            res.bodyStream = new GZIPInputStream(res.bodyStream);
+                        } else if (res.hasHeaderWithValue(CONTENT_ENCODING, "deflate")) {
+                            res.bodyStream = new InflaterInputStream(res.bodyStream, new Inflater(true));
+                        }
+                        res.bodyStream = ConstrainableInputStream
+                            .wrap(res.bodyStream, DataUtil.bufferSize, req.maxBodySize())
+                            .timeout(startTime, req.timeout())
+                        ;
+                    } else {
+                        res.byteData = DataUtil.emptyByteBuffer();
                     }
-                    res.bodyStream = ConstrainableInputStream
-                        .wrap(res.bodyStream, DataUtil.bufferSize, req.maxBodySize())
-                        .timeout(startTime, req.timeout())
-                    ;
-                } else {
-                    res.byteData = DataUtil.emptyByteBuffer();
                 }
+            }
+
+            Execution execution = new Execution();
+            String mimeBoundary = execution.prepareRequest();
+            long startTime = System.nanoTime();
+            HttpURLConnection conn = createConnection(req);
+            Response res = null;
+            try {
+                conn.connect();
+                execution.writeRequest(conn, mimeBoundary);
+
+                int status = conn.getResponseCode();
+                res = new Response(conn, req, previousResponse);
+
+                // redirect if there's a location header (from 3xx, or 201 etc)
+                if (execution.shouldRedirect(res))
+                    return execution.redirect(res, status);
+
+                execution.validateResponse(res, status);
+                execution.prepareResponseBody(res, conn, startTime);
             } catch (IOException e) {
                 if (res != null) res.safeClose(); // will be non-null if got to conn
                 throw e;
@@ -1093,30 +1119,30 @@ public class HttpConnection implements Connection {
         }
 
         void processResponseHeaders(Map<String, List<String>> resHeaders) {
-            for (Map.Entry<String, List<String>> entry : resHeaders.entrySet()) {
-                String name = entry.getKey();
-                if (name == null)
-                    continue; // http/1.1 line
+                    for (Map.Entry<String, List<String>> entry : resHeaders.entrySet()) {
+                        String name = entry.getKey();
+                        if (name == null)
+                            continue; // http/1.1 line
 
-                List<String> values = entry.getValue();
-                if (name.equalsIgnoreCase("Set-Cookie")) {
-                    for (String value : values) {
-                        if (value == null)
-                            continue;
-                        TokenQueue cd = new TokenQueue(value);
-                        String cookieName = cd.chompTo("=").trim();
-                        String cookieVal = cd.consumeTo(";").trim();
-                        // ignores path, date, domain, validateTLSCertificates et al. full details will be available in cookiestore if required
-                        // name not blank, value not null
-                        if (cookieName.length() > 0 && !cookies.containsKey(cookieName)) // if duplicates, only keep the first
-                            cookie(cookieName, cookieVal);
+                        List<String> values = entry.getValue();
+                        if (name.equalsIgnoreCase("Set-Cookie")) {
+                            values.stream()
+                                .filter(value -> value != null)
+                                .forEach(value -> {
+                                    TokenQueue cd = new TokenQueue(value);
+                                    String cookieName = cd.chompTo("=").trim();
+                                    String cookieVal = cd.consumeTo(";").trim();
+                                    // ignores path, date, domain, validateTLSCertificates et al. full details will be available in cookiestore if required
+                                    // name not blank, value not null
+                                    if (cookieName.length() > 0 && !cookies.containsKey(cookieName)) // if duplicates, only keep the first
+                                        cookie(cookieName, cookieVal);
+                                });
+                        }
+                        for (String value : values) {
+                            addHeader(name, fixHeaderEncoding(value));
+                        }
                     }
                 }
-                for (String value : values) {
-                    addHeader(name, fixHeaderEncoding(value));
-                }
-            }
-        }
 
         /**
          Servers may encode response headers in UTF-8 instead of RFC defined 8859. This method attempts to detect that
@@ -1154,15 +1180,11 @@ public class HttpConnection implements Connection {
                 foundNonAscii = true;
 
                 // UTF-8 leading:
-                if ((o & 0xE0) == 0xC0) {
-                    end = i + 1;
-                } else if ((o & 0xF0) == 0xE0) {
-                    end = i + 2;
-                } else if ((o & 0xF8) == 0xF0) {
-                    end = i + 3;
-                } else {
+                int unsigned = o & 0xFF;
+                if (unsigned < 0xC0 || unsigned >= 0xF8) {
                     return false;
                 }
+                end = i + (unsigned < 0xE0 ? 1 : unsigned < 0xF0 ? 2 : 3);
 
                 if (end >= input.length)
                     return false;
@@ -1234,29 +1256,32 @@ public class HttpConnection implements Connection {
                 w.write("--");
                 w.write(boundary);
                 w.write("--");
-            } else {
-                String body = req.requestBody();
-                if (body != null) {
-                    // data will be in query string, we're sending a plaintext body
-                    w.write(body);
-                }
-                else {
-                    // regular form data (application/x-www-form-urlencoded)
-                    boolean first = true;
-                    for (Connection.KeyVal keyVal : data) {
-                        if (!first)
-                            w.append('&');
-                        else
-                            first = false;
+                w.close();
+                return;
+            }
 
-                        w.write(URLEncoder.encode(keyVal.key(), req.postDataCharset()));
-                        w.write('=');
-                        w.write(URLEncoder.encode(keyVal.value(), req.postDataCharset()));
-                    }
-                }
+            String body = req.requestBody();
+            if (body != null) {
+                // data will be in query string, we're sending a plaintext body
+                w.write(body);
+                w.close();
+                return;
+            }
+
+            // regular form data (application/x-www-form-urlencoded)
+            boolean first = true;
+            for (Connection.KeyVal keyVal : data) {
+                if (!first)
+                    w.append('&');
+                else
+                    first = false;
+
+                w.write(URLEncoder.encode(keyVal.key(), req.postDataCharset()));
+                w.write('=');
+                w.write(URLEncoder.encode(keyVal.value(), req.postDataCharset()));
             }
             w.close();
-        }
+        } 
 
         // for get url reqs, serialise the data map into the url
         private static void serialiseRequestUrl(Connection.Request req) throws IOException {

@@ -227,46 +227,65 @@ public class TokenQueue {
      * @return data matched from the queue
      */
     public String chompBalanced(char open, char close) {
-        int start = -1;
-        int end = -1;
-        int depth = 0;
-        char last = 0;
-        boolean inSingleQuote = false;
-        boolean inDoubleQuote = false;
-        boolean inRegexQE = false; // regex \Q .. \E escapes from Pattern.quote()
+        class BalanceState {
+            int start = -1;
+            int end = -1;
+            int depth = 0;
+            char last = 0;
+            boolean inSingleQuote = false;
+            boolean inDoubleQuote = false;
+            boolean inRegexQE = false; // regex \Q .. \E escapes from Pattern.quote()
 
-        do {
-            if (isEmpty()) break;
-            char c = consume();
-            if (last != ESC) {
+            void consumeCharacter(char c) {
+                if (last != ESC) {
+                    updateQuoteState(c);
+                    if (inSingleQuote || inDoubleQuote || inRegexQE) {
+                        last = c;
+                        return;
+                    }
+                    updateDepth(c);
+                } else {
+                    updateRegexQE(c);
+                }
+
+                if (depth > 0 && last != 0)
+                    end = pos; // don't include the outer match pair in the return
+                last = c;
+            }
+
+            void updateQuoteState(char c) {
                 if (c == '\'' && c != open && !inDoubleQuote)
                     inSingleQuote = !inSingleQuote;
                 else if (c == '"' && c != open && !inSingleQuote)
                     inDoubleQuote = !inDoubleQuote;
-                if (inSingleQuote || inDoubleQuote || inRegexQE){
-                    last = c;
-                    continue;
-                }
+            }
 
+            void updateRegexQE(char c) {
+                if (c == 'Q')
+                    inRegexQE = true;
+                else if (c == 'E')
+                    inRegexQE = false;
+            }
+
+            void updateDepth(char c) {
                 if (c == open) {
                     depth++;
                     if (start == -1)
                         start = pos;
-                }
-                else if (c == close)
+                } else if (c == close) {
                     depth--;
-            } else if (c == 'Q') {
-                inRegexQE = true;
-            } else if (c == 'E') {
-                inRegexQE = false;
+                }
             }
+        }
 
-            if (depth > 0 && last != 0)
-                end = pos; // don't include the outer match pair in the return
-            last = c;
-        } while (depth > 0);
-        final String out = (end >= 0) ? queue.substring(start, end) : "";
-        if (depth > 0) {// ran out of queue before seeing enough )
+        BalanceState state = new BalanceState();
+        do {
+            if (isEmpty()) break;
+            state.consumeCharacter(consume());
+        } while (state.depth > 0);
+
+        final String out = (state.end >= 0) ? queue.substring(state.start, state.end) : "";
+        if (state.depth > 0) {// ran out of queue before seeing enough )
             Validate.fail("Did not find balanced marker at '" + out + "'");
         }
         return out;

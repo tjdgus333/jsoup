@@ -1,0 +1,30 @@
+public List<Connection.KeyVal> formData() {
+    ArrayList<Connection.KeyVal> data = new ArrayList<>();
+
+    // iterate the form control elements and accumulate their values
+    for (Element el: elements) {
+        String name = el.attr("name");
+        String type = el.attr("type");
+        boolean isSelect = "select".equals(el.normalName());
+        boolean isCheckable = "checkbox".equalsIgnoreCase(type) || "radio".equalsIgnoreCase(type);
+
+        if (!el.tag().isFormSubmittable() || // contents are form listable, superset of submitable
+                el.hasAttr("disabled") || // skip disabled form inputs
+                name.length() == 0 ||
+                type.equalsIgnoreCase("button") || type.equalsIgnoreCase("image") || // browsers don't submit these
+                (!isSelect && isCheckable && !el.hasAttr("checked"))) // only add checkbox or radio if they have the checked attribute
+            continue;
+
+        if (isSelect) {
+            Elements options = el.select("option[selected]");
+            if (options.isEmpty())
+                options = el.select("option").eq(0);
+            options.forEach(option -> data.add(HttpConnection.KeyVal.create(name, option.val())));
+            continue;
+        }
+
+        final String val = isCheckable && el.val().length() == 0 ? "on" : el.val();
+        data.add(HttpConnection.KeyVal.create(name, val));
+    }
+    return data;
+}

@@ -1,0 +1,76 @@
+You are a conservative Java refactoring assistant.
+
+Refactor only the following Java method based on the SonarQube issue.
+
+Strict rules:
+1. Preserve the original behavior.
+2. Do not change the method signature.
+3. Do not change public API behavior.
+4. Do not introduce new external dependencies.
+5. Do not remove meaningful comments.
+6. Make the smallest safe refactoring that addresses the SonarQube issue.
+7. Return only the full revised Java method.
+8. Do not include explanations, markdown, code fences, bullet points, or comments outside the code.
+9. If no safe behavior-preserving refactoring is possible, return the original method unchanged.
+
+SonarQube issue:
+- Smell_ID: Smell_111
+- File: src/main/java/org/jsoup/parser/TokenQueue.java
+- Method: chompBalanced
+- Line: 229
+- Rule: java:S3776
+- Message: Refactor this method to reduce its Cognitive Complexity from 30 to the 15 allowed.
+- Severity: High
+
+Refactoring objective:
+Reduce the cognitive complexity reported by SonarQube.
+Prefer guard clauses, simpler branching, extracted local logic, and reduced nesting when behavior can be preserved.
+Do not make large unrelated rewrites.
+Preserve behavior.
+
+Original Java method:
+    public String chompBalanced(char open, char close) {
+        int start = -1;
+        int end = -1;
+        int depth = 0;
+        char last = 0;
+        boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
+        boolean inRegexQE = false; // regex \Q .. \E escapes from Pattern.quote()
+
+        do {
+            if (isEmpty()) break;
+            char c = consume();
+            if (last != ESC) {
+                if (c == '\'' && c != open && !inDoubleQuote)
+                    inSingleQuote = !inSingleQuote;
+                else if (c == '"' && c != open && !inSingleQuote)
+                    inDoubleQuote = !inDoubleQuote;
+                if (inSingleQuote || inDoubleQuote || inRegexQE){
+                    last = c;
+                    continue;
+                }
+
+                if (c == open) {
+                    depth++;
+                    if (start == -1)
+                        start = pos;
+                }
+                else if (c == close)
+                    depth--;
+            } else if (c == 'Q') {
+                inRegexQE = true;
+            } else if (c == 'E') {
+                inRegexQE = false;
+            }
+
+            if (depth > 0 && last != 0)
+                end = pos; // don't include the outer match pair in the return
+            last = c;
+        } while (depth > 0);
+        final String out = (end >= 0) ? queue.substring(start, end) : "";
+        if (depth > 0) {// ran out of queue before seeing enough )
+            Validate.fail("Did not find balanced marker at '" + out + "'");
+        }
+        return out;
+    }

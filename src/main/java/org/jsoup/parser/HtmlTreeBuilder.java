@@ -614,7 +614,6 @@ public class HtmlTreeBuilder extends TreeBuilder {
      */
     boolean resetInsertionMode() {
         // https://html.spec.whatwg.org/multipage/parsing.html#the-insertion-mode
-        boolean last = false;
         final int bottom = stack.size() - 1;
         final int upper = bottom >= maxQueueDepth ? bottom - maxQueueDepth : 0;
         final HtmlTreeBuilderState origState = this.state;
@@ -623,14 +622,11 @@ public class HtmlTreeBuilder extends TreeBuilder {
             transition(HtmlTreeBuilderState.InBody);
         }
 
-        LOOP: for (int pos = bottom; pos >= upper; pos--) {
-            Element node = stack.get(pos);
-            if (pos == upper) {
-                last = true;
-                if (fragmentParsing)
-                    node = contextElement;
-            }
+        for (int pos = bottom; pos >= upper; pos--) {
+            boolean last = pos == upper;
+            Element node = last && fragmentParsing ? contextElement : stack.get(pos);
             String name = node != null ? node.normalName() : "";
+
             if (!NamespaceHtml.equals(node.tag().namespace()))
                 continue; // only looking for HTML elements here
 
@@ -638,57 +634,53 @@ public class HtmlTreeBuilder extends TreeBuilder {
                 case "select":
                     transition(HtmlTreeBuilderState.InSelect);
                     // todo - should loop up (with some limit) and check for table or template hits
-                    break LOOP;
+                    return state != origState;
                 case "td":
                 case "th":
-                    if (!last) {
-                        transition(HtmlTreeBuilderState.InCell);
-                        break LOOP;
-                    }
-                    break;
+                    transition(last ? HtmlTreeBuilderState.InBody : HtmlTreeBuilderState.InCell);
+                    return state != origState;
                 case "tr":
                     transition(HtmlTreeBuilderState.InRow);
-                    break LOOP;
+                    return state != origState;
                 case "tbody":
                 case "thead":
                 case "tfoot":
                     transition(HtmlTreeBuilderState.InTableBody);
-                    break LOOP;
+                    return state != origState;
                 case "caption":
                     transition(HtmlTreeBuilderState.InCaption);
-                    break LOOP;
+                    return state != origState;
                 case "colgroup":
                     transition(HtmlTreeBuilderState.InColumnGroup);
-                    break LOOP;
+                    return state != origState;
                 case "table":
                     transition(HtmlTreeBuilderState.InTable);
-                    break LOOP;
+                    return state != origState;
                 case "template":
                     HtmlTreeBuilderState tmplState = currentTemplateMode();
                     Validate.notNull(tmplState, "Bug: no template insertion mode on stack!");
                     transition(tmplState);
-                    break LOOP;
+                    return state != origState;
                 case "head":
-                    if (!last) {
-                        transition(HtmlTreeBuilderState.InHead);
-                        break LOOP;
-                    }
-                    break;
+                    transition(last ? HtmlTreeBuilderState.InBody : HtmlTreeBuilderState.InHead);
+                    return state != origState;
                 case "body":
                     transition(HtmlTreeBuilderState.InBody);
-                    break LOOP;
+                    return state != origState;
                 case "frameset":
                     transition(HtmlTreeBuilderState.InFrameset);
-                    break LOOP;
+                    return state != origState;
                 case "html":
                     transition(headElement == null ? HtmlTreeBuilderState.BeforeHead : HtmlTreeBuilderState.AfterHead);
-                    break LOOP;
+                    return state != origState;
             }
+
             if (last) {
                 transition(HtmlTreeBuilderState.InBody);
-                break;
+                return state != origState;
             }
         }
+
         return state != origState;
     }
 
@@ -1068,7 +1060,8 @@ public class HtmlTreeBuilder extends TreeBuilder {
                 '}';
     }
 
-    protected boolean isContentForTagData(final String normalName) {
-        return (normalName.equals("script") || normalName.equals("style"));
-    }
+    @Override
+        protected boolean isContentForTagData(final String normalName) {
+            return (normalName.equals("script") || normalName.equals("style"));
+        }
 }

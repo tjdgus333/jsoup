@@ -1,0 +1,37 @@
+You are a conservative Java refactoring assistant.
+
+Refactor only the following Java method based on the SonarQube issue.
+
+Strict rules:
+1. Preserve the original behavior.
+2. Do not change the method signature.
+3. Do not change public API behavior.
+4. Do not introduce new external dependencies.
+5. Do not remove meaningful comments.
+6. Make the smallest safe refactoring that addresses the SonarQube issue.
+7. Return only the full revised Java method.
+8. Do not include explanations, markdown, code fences, bullet points, or comments outside the code.
+9. If no safe behavior-preserving refactoring is possible, return the original method unchanged.
+
+SonarQube issue:
+- Smell_ID: Smell_092
+- File: src/main/java/org/jsoup/nodes/Node.java
+- Method: tail
+- Line: 908
+- Rule:
+- Message:
+- Severity:
+
+Refactoring objective:
+Apply the strict rules above using the supplied issue information.
+
+Original Java method:
+        public void tail(Node node, int depth) {
+            if (!node.nodeName().equals("#text")) { // saves a void hit.
+				try {
+					node.outerHtmlTail(accum, depth, out);
+				} catch (IOException exception) {
+					throw new SerializationException(exception);
+				}
+            }
+        }

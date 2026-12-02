@@ -170,9 +170,10 @@ public class Element extends Node {
      * normal name of {@code div}.
      * @return normal name
      */
-    public String normalName() {
-        return tag.normalName();
-    }
+    @Override
+        public String normalName() {
+            return tag.normalName();
+        }
 
     /**
      * Change (rename) the tag of this element. For example, convert a {@code <span>} to a {@code <div>} with
@@ -247,6 +248,7 @@ public class Element extends Node {
      *
      * @return this element
      */
+    @Override
     public Element attr(String attributeKey, String attributeValue) {
         super.attr(attributeKey, attributeValue);
         return this;
@@ -1593,42 +1595,40 @@ public class Element extends Node {
         final int len = classAttr.length();
         final int wantLen = className.length();
 
-        if (len == 0 || len < wantLen) {
+        if (len == 0 || len < wantLen)
             return false;
-        }
 
         // if both lengths are equal, only need compare the className with the attribute
-        if (len == wantLen) {
+        if (len == wantLen)
             return className.equalsIgnoreCase(classAttr);
-        }
 
         // otherwise, scan for whitespace and compare regions (with no string or arraylist allocations)
         boolean inClass = false;
         int start = 0;
         for (int i = 0; i < len; i++) {
-            if (Character.isWhitespace(classAttr.charAt(i))) {
-                if (inClass) {
-                    // white space ends a class name, compare it with the requested one, ignore case
-                    if (i - start == wantLen && classAttr.regionMatches(true, start, className, 0, wantLen)) {
-                        return true;
-                    }
-                    inClass = false;
-                }
-            } else {
+            if (!Character.isWhitespace(classAttr.charAt(i))) {
                 if (!inClass) {
                     // we're in a class name : keep the start of the substring
                     inClass = true;
                     start = i;
                 }
+                continue;
             }
+
+            if (!inClass)
+                continue;
+
+            // white space ends a class name, compare it with the requested one, ignore case
+            if (i - start == wantLen && classAttr.regionMatches(true, start, className, 0, wantLen))
+                return true;
+
+            inClass = false;
         }
 
         // check the last entry
-        if (inClass && len - start == wantLen) {
-            return classAttr.regionMatches(true, start, className, 0, wantLen);
-        }
-
-        return false;
+        return inClass
+            && len - start == wantLen
+            && classAttr.regionMatches(true, start, className, 0, wantLen);
     }
 
     /**

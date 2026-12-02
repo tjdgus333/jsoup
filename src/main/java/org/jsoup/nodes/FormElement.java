@@ -85,35 +85,28 @@ public class FormElement extends Element {
 
         // iterate the form control elements and accumulate their values
         for (Element el: elements) {
-            if (!el.tag().isFormSubmittable()) continue; // contents are form listable, superset of submitable
-            if (el.hasAttr("disabled")) continue; // skip disabled form inputs
             String name = el.attr("name");
-            if (name.length() == 0) continue;
             String type = el.attr("type");
+            boolean isSelect = "select".equals(el.normalName());
+            boolean isCheckable = "checkbox".equalsIgnoreCase(type) || "radio".equalsIgnoreCase(type);
 
-            if (type.equalsIgnoreCase("button") || type.equalsIgnoreCase("image")) continue; // browsers don't submit these
+            if (!el.tag().isFormSubmittable() || // contents are form listable, superset of submitable
+                    el.hasAttr("disabled") || // skip disabled form inputs
+                    name.length() == 0 ||
+                    type.equalsIgnoreCase("button") || type.equalsIgnoreCase("image") || // browsers don't submit these
+                    (!isSelect && isCheckable && !el.hasAttr("checked"))) // only add checkbox or radio if they have the checked attribute
+                continue;
 
-            if ("select".equals(el.normalName())) {
+            if (isSelect) {
                 Elements options = el.select("option[selected]");
-                boolean set = false;
-                for (Element option: options) {
-                    data.add(HttpConnection.KeyVal.create(name, option.val()));
-                    set = true;
-                }
-                if (!set) {
-                    Element option = el.selectFirst("option");
-                    if (option != null)
-                        data.add(HttpConnection.KeyVal.create(name, option.val()));
-                }
-            } else if ("checkbox".equalsIgnoreCase(type) || "radio".equalsIgnoreCase(type)) {
-                // only add checkbox or radio if they have the checked attribute
-                if (el.hasAttr("checked")) {
-                    final String val = el.val().length() >  0 ? el.val() : "on";
-                    data.add(HttpConnection.KeyVal.create(name, val));
-                }
-            } else {
-                data.add(HttpConnection.KeyVal.create(name, el.val()));
+                if (options.isEmpty())
+                    options = el.select("option").eq(0);
+                options.forEach(option -> data.add(HttpConnection.KeyVal.create(name, option.val())));
+                continue;
             }
+
+            final String val = isCheckable && el.val().length() == 0 ? "on" : el.val();
+            data.add(HttpConnection.KeyVal.create(name, val));
         }
         return data;
     }

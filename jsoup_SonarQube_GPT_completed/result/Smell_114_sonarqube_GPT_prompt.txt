@@ -1,0 +1,54 @@
+public static FilterResult filter(NodeFilter filter, Node root) {
+    Node node = root;
+    int depth = 0;
+    boolean visitHead = true;
+
+    while (node != null) {
+        FilterResult result = visitHead ? filter.head(node, depth) : FilterResult.CONTINUE;
+
+        // Descend into child nodes: 
+        if (visitHead && result == FilterResult.CONTINUE && node.childNodeSize() > 0) {
+            node = node.childNode(0);
+            ++depth;
+            continue;
+        }
+
+        // 'tail' current node:
+        switch (result) {
+            case CONTINUE:
+            case SKIP_CHILDREN:
+                result = filter.tail(node, depth);
+                break;
+            default:
+                break;
+        }
+
+        if (node == root)
+            return result;
+
+        Node prev = node; // In case we need to remove it below.
+        Node next = node.nextSibling();
+        Node parent = node.parentNode();
+        switch (result) {
+            case STOP:
+                return result;
+            case REMOVE:
+                prev.remove(); // Remove AFTER finding sibling / parent.
+                break;
+            default:
+                break;
+        }
+
+        if (next != null) {
+            node = next;
+            visitHead = true;
+        } else {
+            // No siblings, move upwards (depth > 0, so has parent):
+            node = parent;
+            --depth;
+            visitHead = false; // Parent was not pruned.
+        }
+    }
+    // root == null?
+    return FilterResult.CONTINUE;
+}

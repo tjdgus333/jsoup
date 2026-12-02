@@ -318,21 +318,23 @@ public final class CharacterReader {
      * @param seq scan target
      * @return offset between current position and next instance of target. -1 if not found.
      */
-    int nextIndexOf(CharSequence seq) {
+    int nextIndexOf(CharSequence seq) { // Smell_108_sonarqube_GPT_prompt.txt
         bufferUp();
         // doesn't handle scanning for surrogates
         char startChar = seq.charAt(0);
         for (int offset = bufPos; offset < bufLength; offset++) {
             // scan to first instance of startchar:
             if (startChar != charBuf[offset])
-                while(++offset < bufLength && startChar != charBuf[offset]) { /* empty */ }
+                while (++offset < bufLength && startChar != charBuf[offset]) { /* empty */ }
+
             int i = offset + 1;
-            int last = i + seq.length()-1;
-            if (offset < bufLength && last <= bufLength) {
-                for (int j = 1; i < last && seq.charAt(j) == charBuf[i]; i++, j++) { /* empty */ }
-                if (i == last) // found full sequence
-                    return offset - bufPos;
-            }
+            int last = i + seq.length() - 1;
+            if (offset >= bufLength || last > bufLength)
+                continue;
+
+            for (int j = 1; i < last && seq.charAt(j) == charBuf[i]; i++, j++) { /* empty */ }
+            if (i == last) // found full sequence
+                return offset - bufPos;
         }
         return -1;
     }

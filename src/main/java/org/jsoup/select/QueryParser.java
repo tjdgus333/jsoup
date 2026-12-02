@@ -313,40 +313,30 @@ public class QueryParser {
     private static final Pattern NTH_B  = Pattern.compile("([+-])?(\\d+)");
 
 	private Evaluator cssNthChild(boolean backwards, boolean ofType) {
-		String arg = normalize(consumeParens());
-		Matcher mAB = NTH_AB.matcher(arg);
-		Matcher mB = NTH_B.matcher(arg);
-		final int a, b;
-		if ("odd".equals(arg)) {
-			a = 2;
-			b = 1;
-		} else if ("even".equals(arg)) {
-			a = 2;
-			b = 0;
-		} else if (mAB.matches()) {
-			a = mAB.group(3) != null ? Integer.parseInt(mAB.group(1).replaceFirst("^\\+", "")) : 1;
-			b = mAB.group(4) != null ? Integer.parseInt(mAB.group(4).replaceFirst("^\\+", "")) : 0;
-		} else if (mB.matches()) {
-			a = 0;
-			b = Integer.parseInt(mB.group().replaceFirst("^\\+", ""));
-		} else {
-			throw new Selector.SelectorParseException("Could not parse nth-index '%s': unexpected format", arg);
-		}
+			String arg = normalize(consumeParens());
+			Matcher mAB = NTH_AB.matcher(arg);
+			Matcher mB = NTH_B.matcher(arg);
+			final int a, b;
+			if ("odd".equals(arg)) {
+				a = 2;
+				b = 1;
+			} else if ("even".equals(arg)) {
+				a = 2;
+				b = 0;
+			} else if (mAB.matches()) {
+				a = mAB.group(3) != null ? Integer.parseInt(mAB.group(1).replaceFirst("^\\+", "")) : 1;
+				b = mAB.group(4) != null ? Integer.parseInt(mAB.group(4).replaceFirst("^\\+", "")) : 0;
+			} else if (mB.matches()) {
+				a = 0;
+				b = Integer.parseInt(mB.group().replaceFirst("^\\+", ""));
+			} else {
+				throw new Selector.SelectorParseException("Could not parse nth-index '%s': unexpected format", arg);
+			}
 
-        final Evaluator eval;
-		if (ofType)
-			if (backwards)
-				eval = new Evaluator.IsNthLastOfType(a, b);
-			else
-				eval = new Evaluator.IsNthOfType(a, b);
-		else {
-			if (backwards)
-				eval = (new Evaluator.IsNthLastChild(a, b));
-			else
-				eval = new Evaluator.IsNthChild(a, b);
+			if (ofType)
+				return backwards ? new Evaluator.IsNthLastOfType(a, b) : new Evaluator.IsNthOfType(a, b);
+			return backwards ? new Evaluator.IsNthLastChild(a, b) : new Evaluator.IsNthChild(a, b);
 		}
-        return eval;
-	}
 
     private String consumeParens() {
         return tq.chompBalanced('(', ')');

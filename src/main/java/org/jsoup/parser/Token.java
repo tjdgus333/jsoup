@@ -147,13 +147,9 @@ abstract class Token {
                 String name = attrName.length() > 0 ? attrName.toString() : attrNameS;
                 name = name.trim();
                 if (name.length() > 0) {
-                    String value;
-                    if (hasAttrValue)
-                        value = attrValue.length() > 0 ? attrValue.toString() : attrValueS;
-                    else if (hasEmptyAttrValue)
-                        value = "";
-                    else
-                        value = null;
+                    String value = hasAttrValue
+                        ? (attrValue.length() > 0 ? attrValue.toString() : attrValueS)
+                        : (hasEmptyAttrValue ? "" : null);
                     // note that we add, not put. So that the first is kept, and rest are deduped, once in a context where case sensitivity is known (the appropriate tree builder).
                     attributes.add(name, value);
                 }

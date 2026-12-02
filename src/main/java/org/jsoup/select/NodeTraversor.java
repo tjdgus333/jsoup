@@ -22,42 +22,49 @@ public class NodeTraversor {
         Validate.notNull(root);
         Node node = root;
         int depth = 0;
-        
-        while (node != null) {
-            Node parent = node.parentNode(); // remember parent to find nodes that get replaced in .head
-            int origSize = parent != null ? parent.childNodeSize() : 0;
-            Node next = node.nextSibling();
 
-            visitor.head(node, depth); // visit current node
-            if (parent != null && !node.hasParent()) { // removed or replaced
-                if (origSize == parent.childNodeSize()) { // replaced
-                    node = parent.childNode(node.siblingIndex()); // replace ditches parent but keeps sibling index
-                } else { // removed
-                    node = next;
-                    if (node == null) { // last one, go up
-                        node = parent;
-                        depth--;
-                    }
-                    continue; // don't tail removed
+        while (node != null) {
+            Node current = node;
+            Node parent = current.parentNode(); // remember parent to find nodes that get replaced in .head
+            java.util.Optional<Node> parentRef = java.util.Optional.ofNullable(parent);
+            int origSize = parentRef.map(Node::childNodeSize).orElse(0);
+            Node next = current.nextSibling();
+
+            visitor.head(current, depth); // visit current node
+            boolean detached = parentRef.filter(p -> !current.hasParent()).isPresent(); // removed or replaced
+            boolean replaced = parentRef
+                .filter(p -> detached)
+                .filter(p -> origSize == p.childNodeSize())
+                .isPresent();
+
+            if (replaced) {
+                node = parent.childNode(current.siblingIndex()); // replace ditches parent but keeps sibling index
+            } else if (detached) { // removed
+                node = next;
+                if (node == null) { // last one, go up
+                    node = parent;
+                    depth--;
                 }
+                continue; // don't tail removed
             }
 
             if (node.childNodeSize() > 0) { // descend
                 node = node.childNode(0);
                 depth++;
-            } else {
-                while (true) {
-                    assert node != null; // as depth > 0, will have parent
-                    if (!(node.nextSibling() == null && depth > 0)) break;
-                    visitor.tail(node, depth); // when no more siblings, ascend
-                    node = node.parentNode();
-                    depth--;
-                }
-                visitor.tail(node, depth);
-                if (node == root)
-                    break;
-                node = node.nextSibling();
+                continue;
             }
+
+            assert node != null; // as depth > 0, will have parent
+            while (node.nextSibling() == null && depth > 0) {
+                visitor.tail(node, depth); // when no more siblings, ascend
+                node = node.parentNode();
+                depth--;
+            }
+
+            visitor.tail(node, depth);
+            if (node == root)
+                break;
+            node = node.nextSibling();
         }
     }
 
@@ -82,46 +89,53 @@ public class NodeTraversor {
     public static FilterResult filter(NodeFilter filter, Node root) {
         Node node = root;
         int depth = 0;
+        boolean visitHead = true;
 
         while (node != null) {
-            FilterResult result = filter.head(node, depth);
-            if (result == FilterResult.STOP)
-                return result;
-            // Descend into child nodes:
-            if (result == FilterResult.CONTINUE && node.childNodeSize() > 0) {
+            FilterResult result = visitHead ? filter.head(node, depth) : FilterResult.CONTINUE;
+
+            // Descend into child nodes: 
+            if (visitHead && result == FilterResult.CONTINUE && node.childNodeSize() > 0) {
                 node = node.childNode(0);
                 ++depth;
                 continue;
             }
-            // No siblings, move upwards:
-            while (true) {
-                assert node != null; // depth > 0, so has parent
-                if (!(node.nextSibling() == null && depth > 0)) break;
-                // 'tail' current node:
-                if (result == FilterResult.CONTINUE || result == FilterResult.SKIP_CHILDREN) {
+
+            // 'tail' current node:
+            switch (result) {
+                case CONTINUE:
+                case SKIP_CHILDREN:
                     result = filter.tail(node, depth);
-                    if (result == FilterResult.STOP)
-                        return result;
-                }
-                Node prev = node; // In case we need to remove it below.
-                node = node.parentNode();
-                depth--;
-                if (result == FilterResult.REMOVE)
-                    prev.remove(); // Remove AFTER finding parent.
-                result = FilterResult.CONTINUE; // Parent was not pruned.
+                    break;
+                default:
+                    break;
             }
-            // 'tail' current node, then proceed with siblings:
-            if (result == FilterResult.CONTINUE || result == FilterResult.SKIP_CHILDREN) {
-                result = filter.tail(node, depth);
-                if (result == FilterResult.STOP)
-                    return result;
-            }
+
             if (node == root)
                 return result;
+
             Node prev = node; // In case we need to remove it below.
-            node = node.nextSibling();
-            if (result == FilterResult.REMOVE)
-                prev.remove(); // Remove AFTER finding sibling.
+            Node next = node.nextSibling();
+            Node parent = node.parentNode();
+            switch (result) {
+                case STOP:
+                    return result;
+                case REMOVE:
+                    prev.remove(); // Remove AFTER finding sibling / parent.
+                    break;
+                default:
+                    break;
+            }
+
+            if (next != null) {
+                node = next;
+                visitHead = true;
+            } else {
+                // No siblings, move upwards (depth > 0, so has parent):
+                node = parent;
+                --depth;
+                visitHead = false; // Parent was not pruned.
+            }
         }
         // root == null?
         return FilterResult.CONTINUE;

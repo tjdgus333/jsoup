@@ -520,46 +520,42 @@ public abstract class Node implements Cloneable {
     }
 
     protected void addChildren(int index, Node... children) {
-        Validate.notNull(children);
-        if (children.length == 0) {
-            return;
-        }
-        final List<Node> nodes = ensureChildNodes();
-
-        // fast path - if used as a wrap (index=0, children = child[0].parent.children - do inplace
-        final Node firstParent = children[0].parent();
-        if (firstParent != null && firstParent.childNodeSize() == children.length) {
-            boolean sameList = true;
-            final List<Node> firstParentNodes = firstParent.ensureChildNodes();
-            // identity check contents to see if same
-            int i = children.length;
-            while (i-- > 0) {
-                if (children[i] != firstParentNodes.get(i)) {
-                    sameList = false;
-                    break;
-                }
-            }
-            if (sameList) { // moving, so OK to empty firstParent and short-circuit
-                boolean wasEmpty = childNodeSize() == 0;
-                firstParent.empty();
-                nodes.addAll(index, Arrays.asList(children));
-                i = children.length;
-                while (i-- > 0) {
-                    children[i].parentNode = this;
-                }
-                if (!(wasEmpty && children[0].siblingIndex == 0)) // skip reindexing if we just moved
-                    reindexChildren(index);
+            Validate.notNull(children);
+            if (children.length == 0) {
                 return;
             }
-        }
+            final List<Node> nodes = ensureChildNodes();
 
-        Validate.noNullElements(children);
-        for (Node child : children) {
-            reparentChild(child);
+            // fast path - if used as a wrap (index=0, children = child[0].parent.children - do inplace
+            final Node firstParent = children[0].parent();
+            if (firstParent != null && firstParent.childNodeSize() == children.length) {
+                final List<Node> firstParentNodes = firstParent.ensureChildNodes();
+                // identity check contents to see if same
+                int i = children.length;
+                while (i-- > 0 && children[i] == firstParentNodes.get(i)) {
+                }
+                boolean sameList = i < 0;
+                if (sameList) { // moving, so OK to empty firstParent and short-circuit
+                    boolean wasEmpty = childNodeSize() == 0;
+                    firstParent.empty();
+                    nodes.addAll(index, Arrays.asList(children));
+                    i = children.length;
+                    while (i-- > 0) {
+                        children[i].parentNode = this;
+                    }
+                    if (!(wasEmpty && children[0].siblingIndex == 0)) // skip reindexing if we just moved
+                        reindexChildren(index);
+                    return;
+                }
+            }
+
+            Validate.noNullElements(children);
+            for (Node child : children) {
+                reparentChild(child);
+            }
+            nodes.addAll(index, Arrays.asList(children));
+            reindexChildren(index);
         }
-        nodes.addAll(index, Arrays.asList(children));
-        reindexChildren(index);
-    }
     
     protected void reparentChild(Node child) {
         child.setParentNode(this);
@@ -906,11 +902,11 @@ public abstract class Node implements Cloneable {
 
         public void tail(Node node, int depth) {
             if (!node.nodeName().equals("#text")) { // saves a void hit.
-				try {
-					node.outerHtmlTail(accum, depth, out);
-				} catch (IOException exception) {
-					throw new SerializationException(exception);
-				}
+                try {
+                    node.outerHtmlTail(accum, depth, out);
+                } catch (IOException exception) {
+                    throw new SerializationException(exception);
+                }
             }
         }
     }

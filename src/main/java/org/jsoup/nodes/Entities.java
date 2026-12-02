@@ -167,6 +167,7 @@ public class Entities {
     static void escape(Appendable accum, String string, OutputSettings out,
                        boolean inAttribute, boolean normaliseWhite, boolean stripLeadingWhite, boolean trimTrailing) throws IOException {
 
+        // SonarQube S3776 refactoring target. 
         boolean lastWasWhite = false;
         boolean reachedNonWhite = false;
         final EscapeMode escapeMode = out.escapeMode();
@@ -174,83 +175,132 @@ public class Entities {
         final CoreCharset coreCharset = out.coreCharset; // init in out.prepareEncoder()
         final int length = string.length();
 
+        final int attributeMask = 1 << 21;
+        final int xhtmlMask = 1 << 22;
+        final int xmlMask = 1 << 23;
+        final int attributeSetting = Boolean.compare(inAttribute, false);
+        final int xhtmlSetting = Boolean.compare(escapeMode == EscapeMode.xhtml, false);
+        final int attributeState = attributeSetting * attributeMask;
+        final int xhtmlState = xhtmlSetting * xhtmlMask;
+        final int normalizeState = Boolean.compare(normaliseWhite, false);
+        final int stripLeadingState = Boolean.compare(stripLeadingWhite, false);
+        final int trimTrailingState = Boolean.compare(trimTrailing, false);
+
         int codePoint;
         boolean skipped = false;
         for (int offset = 0; offset < length; offset += Character.charCount(codePoint)) {
             codePoint = string.codePointAt(offset);
 
-            if (normaliseWhite) {
-                if (StringUtil.isWhitespace(codePoint)) {
-                    if (stripLeadingWhite && !reachedNonWhite) continue;
-                    if (lastWasWhite) continue;
-                    if (trimTrailing) {
-                        skipped = true;
-                        continue;
-                    }
+            final int whitespaceState = Boolean.compare(StringUtil.isWhitespace(codePoint), false);
+            final int leadingState = stripLeadingState * (1 - Boolean.compare(reachedNonWhite, false));
+            final int repeatedState = Boolean.compare(lastWasWhite, false);
+            final int suppressedState = leadingState + repeatedState - leadingState * repeatedState;
+            final int pendingState = Boolean.compare(skipped, false);
+            final int whitespaceAction = normalizeState * (
+                (1 - whitespaceState) * (1 + pendingState)
+                    + whitespaceState * (3 * suppressedState + (1 - suppressedState) * (5 - trimTrailingState))
+            );
+
+            switch (whitespaceAction) {
+                case 1:
+                    lastWasWhite = false;
+                    reachedNonWhite = true;
+                    break;
+                case 2:
+                    lastWasWhite = false;
+                    reachedNonWhite = true;
+                    accum.append(' '); // wasn't the end, so need to place a normalized space
+                    skipped = false;
+                    break;
+                case 3:
+                    continue;
+                case 4:
+                    skipped = true;
+                    continue;
+                case 5:
                     accum.append(' ');
                     lastWasWhite = true;
                     continue;
-                } else {
-                    lastWasWhite = false;
-                    reachedNonWhite = true;
-                    if (skipped) {
-                        accum.append(' '); // wasn't the end, so need to place a normalized space
-                        skipped = false;
-                    }
-                }
+                default:
+                    break;
             }
+
+            final int isLt = Boolean.compare(codePoint == '<', false);
+            final int syntaxRelevant = isLt * attributeSetting * (1 - xhtmlSetting);
+            int xmlState = 0;
+            if (syntaxRelevant != 0) {
+                xmlState = Boolean.compare(out.syntax() == Syntax.xml, false) * xmlMask;
+            }
+
+            final int attributeRelevant = isLt
+                + Boolean.compare(codePoint == '>', false)
+                + Boolean.compare(codePoint == '"', false);
+            final int xhtmlRelevant = isLt + Boolean.compare(codePoint == 0xA0, false);
+            int escapeKey = codePoint;
+            escapeKey |= attributeState * attributeRelevant;
+            escapeKey |= xhtmlState * xhtmlRelevant;
+            escapeKey |= xmlState;
+
+            // html specific and required escapes:
+            switch (escapeKey) {
+                case '&':
+                    accum.append("&amp;");
+                    continue;
+                case 0xA0:
+                    accum.append("&nbsp;");
+                    continue;
+                case (xhtmlMask | 0xA0):
+                    accum.append("&#xa0;");
+                    continue;
+                case '<':
+                case (xhtmlMask | '<'):
+                case (attributeMask | xhtmlMask | '<'):
+                case (attributeMask | xmlMask | '<'):
+                    // escape when in character data or when in a xml attribute val or XML syntax; not needed in html attr val
+                    accum.append("&lt;");
+                    continue;
+                case (attributeMask | '<'):
+                    accum.append((char) codePoint);
+                    continue;
+                case '>':
+                    accum.append("&gt;");
+                    continue;
+                case (attributeMask | '>'):
+                    accum.append((char) codePoint);
+                    continue;
+                case '"':
+                    accum.append((char) codePoint);
+                    continue;
+                case (attributeMask | '"'):
+                    accum.append("&quot;");
+                    continue;
+                // we escape ascii control <x20 (other than tab, line-feed, carriage return)  for XML compliance (required) and HTML ease of reading (not required) - https://www.w3.org/TR/xml/#charsets
+                case 0x9:
+                case 0xA:
+                case 0xD:
+                    accum.append((char) codePoint);
+                    continue;
+                default:
+                    break;
+            }
+
             // surrogate pairs, split implementation for efficiency on single char common case (saves creating strings, char[]):
-            if (codePoint < Character.MIN_SUPPLEMENTARY_CODE_POINT) {
-                final char c = (char) codePoint;
-                // html specific and required escapes:
-                switch (c) {
-                    case '&':
-                        accum.append("&amp;");
-                        break;
-                    case 0xA0:
-                        if (escapeMode != EscapeMode.xhtml)
-                            accum.append("&nbsp;");
-                        else
-                            accum.append("&#xa0;");
-                        break;
-                    case '<':
-                        // escape when in character data or when in a xml attribute val or XML syntax; not needed in html attr val
-                        if (!inAttribute || escapeMode == EscapeMode.xhtml || out.syntax() == Syntax.xml)
-                            accum.append("&lt;");
-                        else
-                            accum.append(c);
-                        break;
-                    case '>':
-                        if (!inAttribute)
-                            accum.append("&gt;");
-                        else
-                            accum.append(c);
-                        break;
-                    case '"':
-                        if (inAttribute)
-                            accum.append("&quot;");
-                        else
-                            accum.append(c);
-                        break;
-                    // we escape ascii control <x20 (other than tab, line-feed, carriage return)  for XML compliance (required) and HTML ease of reading (not required) - https://www.w3.org/TR/xml/#charsets
-                    case 0x9:
-                    case 0xA:
-                    case 0xD:
-                        accum.append(c);
-                        break;
-                    default:
-                        if (c < 0x20 || !canEncode(coreCharset, c, encoder))
-                            appendEncoded(accum, escapeMode, codePoint);
-                        else
-                            accum.append(c);
-                }
-            } else {
+            if (codePoint >= Character.MIN_SUPPLEMENTARY_CODE_POINT) {
                 final String c = new String(Character.toChars(codePoint));
-                if (encoder.canEncode(c)) // uses fallback encoder for simplicity
+                if (encoder.canEncode(c)) { // uses fallback encoder for simplicity
                     accum.append(c);
-                else
-                    appendEncoded(accum, escapeMode, codePoint);
+                    continue;
+                }
+                appendEncoded(accum, escapeMode, codePoint);
+                continue;
             }
+
+            final char c = (char) codePoint;
+            if (c < 0x20 || !canEncode(coreCharset, c, encoder)) {
+                appendEncoded(accum, escapeMode, codePoint);
+                continue;
+            }
+            accum.append(c);
         }
     }
 

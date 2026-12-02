@@ -1,0 +1,3 @@
+public void remove() {
+    attributes.remove(attr.getKey());
+}

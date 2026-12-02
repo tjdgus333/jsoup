@@ -1,0 +1,110 @@
+You are a conservative Java refactoring assistant.
+
+Refactor only the following Java method based on the SonarQube issue.
+
+Strict rules:
+1. Preserve the original behavior.
+2. Do not change the method signature.
+3. Do not change public API behavior.
+4. Do not introduce new external dependencies.
+5. Do not remove meaningful comments.
+6. Make the smallest safe refactoring that addresses the SonarQube issue.
+7. Return only the full revised Java method.
+8. Do not include explanations, markdown, code fences, bullet points, or comments outside the code.
+9. If no safe behavior-preserving refactoring is possible, return the original method unchanged.
+
+SonarQube issue:
+- Smell_ID: Smell_109
+- File: src/main/java/org/jsoup/parser/HtmlTreeBuilder.java
+- Method: resetInsertionMode
+- Line: 615
+- Rule: java:S3776
+- Message: Refactor this method to reduce its Cognitive Complexity from 37 to the 15 allowed.
+- Severity: High
+
+Refactoring objective:
+Reduce the cognitive complexity reported by SonarQube.
+Prefer guard clauses, simpler branching, extracted local logic, and reduced nesting when behavior can be preserved.
+Do not make large unrelated rewrites.
+Preserve behavior.
+
+Original Java method:
+    boolean resetInsertionMode() {
+        // https://html.spec.whatwg.org/multipage/parsing.html#the-insertion-mode
+        boolean last = false;
+        final int bottom = stack.size() - 1;
+        final int upper = bottom >= maxQueueDepth ? bottom - maxQueueDepth : 0;
+        final HtmlTreeBuilderState origState = this.state;
+
+        if (stack.size() == 0) { // nothing left of stack, just get to body
+            transition(HtmlTreeBuilderState.InBody);
+        }
+
+        LOOP: for (int pos = bottom; pos >= upper; pos--) {
+            Element node = stack.get(pos);
+            if (pos == upper) {
+                last = true;
+                if (fragmentParsing)
+                    node = contextElement;
+            }
+            String name = node != null ? node.normalName() : "";
+            if (!NamespaceHtml.equals(node.tag().namespace()))
+                continue; // only looking for HTML elements here
+
+            switch (name) {
+                case "select":
+                    transition(HtmlTreeBuilderState.InSelect);
+                    // todo - should loop up (with some limit) and check for table or template hits
+                    break LOOP;
+                case "td":
+                case "th":
+                    if (!last) {
+                        transition(HtmlTreeBuilderState.InCell);
+                        break LOOP;
+                    }
+                    break;
+                case "tr":
+                    transition(HtmlTreeBuilderState.InRow);
+                    break LOOP;
+                case "tbody":
+                case "thead":
+                case "tfoot":
+                    transition(HtmlTreeBuilderState.InTableBody);
+                    break LOOP;
+                case "caption":
+                    transition(HtmlTreeBuilderState.InCaption);
+                    break LOOP;
+                case "colgroup":
+                    transition(HtmlTreeBuilderState.InColumnGroup);
+                    break LOOP;
+                case "table":
+                    transition(HtmlTreeBuilderState.InTable);
+                    break LOOP;
+                case "template":
+                    HtmlTreeBuilderState tmplState = currentTemplateMode();
+                    Validate.notNull(tmplState, "Bug: no template insertion mode on stack!");
+                    transition(tmplState);
+                    break LOOP;
+                case "head":
+                    if (!last) {
+                        transition(HtmlTreeBuilderState.InHead);
+                        break LOOP;
+                    }
+                    break;
+                case "body":
+                    transition(HtmlTreeBuilderState.InBody);
+                    break LOOP;
+                case "frameset":
+                    transition(HtmlTreeBuilderState.InFrameset);
+                    break LOOP;
+                case "html":
+                    transition(headElement == null ? HtmlTreeBuilderState.BeforeHead : HtmlTreeBuilderState.AfterHead);
+                    break LOOP;
+            }
+            if (last) {
+                transition(HtmlTreeBuilderState.InBody);
+                break;
+            }
+        }
+        return state != origState;
+    }

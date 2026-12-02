@@ -1,0 +1,87 @@
+You are a conservative Java refactoring assistant.
+
+Refactor only the following Java method based on the SonarQube issue.
+
+Strict rules:
+1. Preserve the original behavior.
+2. Do not change the method signature.
+3. Do not change public API behavior.
+4. Do not introduce new external dependencies.
+5. Do not remove meaningful comments.
+6. Make the smallest safe refactoring that addresses the SonarQube issue.
+7. Return only the full revised Java method.
+8. Do not include explanations, markdown, code fences, bullet points, or comments outside the code.
+9. If no safe behavior-preserving refactoring is possible, return the original method unchanged.
+
+SonarQube issue:
+- Smell_ID: Smell_101
+- File: src/main/java/org/jsoup/helper/HttpConnection.java
+- Method: writePost
+- Line: 1204
+- Rule: java:S3776
+- Message: Refactor this method to reduce its Cognitive Complexity from 23 to the 15 allowed.
+- Severity: High
+
+Refactoring objective:
+Reduce the cognitive complexity reported by SonarQube.
+Prefer guard clauses, simpler branching, extracted local logic, and reduced nesting when behavior can be preserved.
+Do not make large unrelated rewrites.
+Preserve behavior.
+
+Original Java method:
+        private static void writePost(final Connection.Request req, final OutputStream outputStream, @Nullable final String boundary) throws IOException {
+            final Collection<Connection.KeyVal> data = req.data();
+            final BufferedWriter w = new BufferedWriter(new OutputStreamWriter(outputStream, Charset.forName(req.postDataCharset())));
+
+            if (boundary != null) {
+                // boundary will be set if we're in multipart mode
+                for (Connection.KeyVal keyVal : data) {
+                    w.write("--");
+                    w.write(boundary);
+                    w.write("\r\n");
+                    w.write("Content-Disposition: form-data; name=\"");
+                    w.write(encodeMimeName(keyVal.key())); // encodes " to %22
+                    w.write("\"");
+                    final InputStream input = keyVal.inputStream();
+                    if (input != null) {
+                        w.write("; filename=\"");
+                        w.write(encodeMimeName(keyVal.value()));
+                        w.write("\"\r\nContent-Type: ");
+                        String contentType = keyVal.contentType();
+                        w.write(contentType != null ? contentType : DefaultUploadType);
+                        w.write("\r\n\r\n");
+                        w.flush(); // flush
+                        DataUtil.crossStreams(input, outputStream);
+                        outputStream.flush();
+                    } else {
+                        w.write("\r\n\r\n");
+                        w.write(keyVal.value());
+                    }
+                    w.write("\r\n");
+                }
+                w.write("--");
+                w.write(boundary);
+                w.write("--");
+            } else {
+                String body = req.requestBody();
+                if (body != null) {
+                    // data will be in query string, we're sending a plaintext body
+                    w.write(body);
+                }
+                else {
+                    // regular form data (application/x-www-form-urlencoded)
+                    boolean first = true;
+                    for (Connection.KeyVal keyVal : data) {
+                        if (!first)
+                            w.append('&');
+                        else
+                            first = false;
+
+                        w.write(URLEncoder.encode(keyVal.key(), req.postDataCharset()));
+                        w.write('=');
+                        w.write(URLEncoder.encode(keyVal.value(), req.postDataCharset()));
+                    }
+                }
+            }
+            w.close();
+        }

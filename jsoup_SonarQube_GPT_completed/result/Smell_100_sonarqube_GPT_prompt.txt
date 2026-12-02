@@ -1,0 +1,39 @@
+private static boolean looksLikeUtf8(byte[] input) {
+    int i = 0;
+    // BOM:
+    if (input.length >= 3
+        && (input[0] & 0xFF) == 0xEF
+        && (input[1] & 0xFF) == 0xBB
+        && (input[2] & 0xFF) == 0xBF) {
+        i = 3;
+    }
+
+    int end;
+    boolean foundNonAscii = false;
+    for (int j = input.length; i < j; ++i) {
+        int o = input[i];
+        if ((o & 0x80) == 0) {
+            continue; // ASCII
+        }
+        foundNonAscii = true;
+
+        // UTF-8 leading:
+        int unsigned = o & 0xFF;
+        if (unsigned < 0xC0 || unsigned >= 0xF8) {
+            return false;
+        }
+        end = i + (unsigned < 0xE0 ? 1 : unsigned < 0xF0 ? 2 : 3);
+
+        if (end >= input.length)
+            return false;
+
+        while (i < end) {
+            i++;
+            o = input[i];
+            if ((o & 0xC0) != 0x80) {
+                return false;
+            }
+        }
+    }
+    return foundNonAscii;
+}
